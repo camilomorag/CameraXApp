@@ -37,15 +37,20 @@ android {
 }
 
 dependencies {
-    val camerax_version = "1.3.4"
+    val camerax_version = "1.4.0"  // ← Cambia a versión más reciente
+
     implementation("androidx.camera:camera-core:${camerax_version}")
     implementation("androidx.camera:camera-camera2:${camerax_version}")
     implementation("androidx.camera:camera-lifecycle:${camerax_version}")
     implementation("androidx.camera:camera-view:${camerax_version}")
-
+    implementation("androidx.camera:camera-video:${camerax_version}")  // Para video
+    implementation("androidx.camera:camera-video:1.4.0")
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("com.google.android.material:material:1.11.0")
+    implementation("androidx.constraintlayout:constraintlayout:2.1.4")
+
+
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")

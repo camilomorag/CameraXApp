@@ -2,10 +2,13 @@ package com.example.cameraxapp
 
 import android.Manifest
 import android.content.ContentValues
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.provider.Settings
 import android.widget.Button
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -25,7 +28,19 @@ class MainActivity : ComponentActivity() {
     private var imageCapture: ImageCapture? = null
     private lateinit var cameraExecutor: ExecutorService
 
-    private val requiredPermissions = arrayOf(Manifest.permission.CAMERA)
+    // Para video con Intent
+    private var videoUri: Uri? = null
+    private val VIDEO_REQUEST_CODE = 1001
+
+    // Permisos
+    private val requiredPermissions = if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+        arrayOf(Manifest.permission.CAMERA)
+    } else {
+        arrayOf(
+            Manifest.permission.CAMERA,
+            Manifest.permission.RECORD_AUDIO
+        )
+    }
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -33,8 +48,19 @@ class MainActivity : ComponentActivity() {
         if (permissions.values.all { it }) {
             startCamera()
         } else {
-            Toast.makeText(this, "Se necesita permiso para la cámara", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Se necesitan permisos", Toast.LENGTH_LONG).show()
             finish()
+        }
+    }
+
+    // Lanzador para grabar video con la cámara nativa
+    private val videoLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            Toast.makeText(this, "✅ Video guardado", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(this, "Grabación cancelada", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -48,9 +74,7 @@ class MainActivity : ComponentActivity() {
         val btnVideo = findViewById<Button>(R.id.btnVideo)
 
         btnCapture.setOnClickListener { takePhoto() }
-        btnVideo.setOnClickListener {
-            Toast.makeText(this, "Función de video en desarrollo", Toast.LENGTH_SHORT).show()
-        }
+        btnVideo.setOnClickListener { recordVideoWithIntent() }
 
         cameraExecutor = Executors.newSingleThreadExecutor()
 
@@ -87,15 +111,17 @@ class MainActivity : ComponentActivity() {
 
             try {
                 cameraProvider.unbindAll()
-                cameraProvider.bindToLifecycle(this, cameraSelector, preview, imageCapture)
+                cameraProvider.bindToLifecycle(
+                    this, cameraSelector, preview, imageCapture
+                )
             } catch (e: Exception) {
                 e.printStackTrace()
-                Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_LONG).show()
             }
 
         }, ContextCompat.getMainExecutor(this))
     }
 
+    // Tomar foto con CameraX
     private fun takePhoto() {
         val imageCapture = imageCapture ?: return
 
@@ -119,14 +145,45 @@ class MainActivity : ComponentActivity() {
             ContextCompat.getMainExecutor(this),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                    Toast.makeText(this@MainActivity, "Foto guardada", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "✅ Foto guardada", Toast.LENGTH_SHORT).show()
                 }
 
                 override fun onError(exception: ImageCaptureException) {
-                    Toast.makeText(this@MainActivity, "Error: ${exception.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "❌ Error: ${exception.message}", Toast.LENGTH_SHORT).show()
                 }
             }
         )
+    }
+
+    // Grabar video usando la cámara nativa del sistema
+    private fun recordVideoWithIntent() {
+        try {
+            val name = "VID_${System.currentTimeMillis()}"
+            val contentValues = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/CameraXApp")
+                }
+            }
+
+            videoUri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, contentValues)
+
+            val intent = Intent(MediaStore.ACTION_VIDEO_CAPTURE).apply {
+                putExtra(MediaStore.EXTRA_OUTPUT, videoUri)
+                putExtra(MediaStore.EXTRA_VIDEO_QUALITY, 1) // 0 = baja, 1 = alta
+                putExtra(MediaStore.EXTRA_DURATION_LIMIT, 30) // Límite de 30 segundos (opcional)
+            }
+
+            if (intent.resolveActivity(packageManager) != null) {
+                videoLauncher.launch(intent)
+            } else {
+                Toast.makeText(this, "No hay app de cámara disponible", Toast.LENGTH_SHORT).show()
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
     }
 
     override fun onDestroy() {
